@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <html lang="it">
+<!--
+  LiveScribe — trascrizione live in stile lyrics
+  Credito: Realizzato anche con Claude di Anthropic, PBC, tra i software e servizi LLM utilizzati.
+-->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LiveScribe — prova nel browser</title>
-<meta name="claude:search" content="Prova da browser di un'app di trascrizione dal vivo in stile karaoke o testi di Spotify: la frase che si sta formando è in grassetto con una barra gialla, quelle già confermate sbiadiscono man mano che salgono. Una modalità demo simula un relatore che parla in italiano; la modalità microfono usa il riconoscimento vocale del browser. Si possono segnare frasi con una stella, scorrere indietro e tornare alla diretta, cambiare dimensione del testo e tema chiaro o scuro.">
 <style>
 /* Piano: fondo morbido, inchiostro non puro, un solo accento caldo; testo grande da leggere a distanza */
 :root{--bg:#121214;--ink:#f2f2f2;--muted:rgba(242,242,242,.55);--line:rgba(242,242,242,.09);--chip:rgba(242,242,242,.08);--accent:#f5bd38;--fs:34px}
@@ -19,21 +22,21 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <body data-theme="dark">
 
 <style>
-.bar{display:flex;align-items:center;gap:14px;padding:12px 22px;font-size:15px;font-weight:500;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.status{display:flex;align-items:center;gap:8px;min-width:120px;max-width:380px}
+.bar{display:flex;align-items:center;gap:6px;padding:10px 16px;font-size:14px;font-weight:500;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.status{display:flex;align-items:center;gap:8px;max-width:300px;margin-right:6px}
 .dot{width:10px;height:10px;border-radius:50%;background:#8a8a8a;flex:none}
 .dot.live{background:#e5484d;animation:pulse 1.4s ease-in-out infinite}.dot.pause{background:#f08c00}.dot.prep{background:#3e7bfa}
 @keyframes pulse{50%{opacity:.35}}
 .input{display:flex;align-items:center;gap:8px;color:var(--muted)}
-.meter{width:70px;height:8px;border-radius:4px;background:var(--chip);overflow:hidden}
+.meter{width:50px;height:8px;border-radius:4px;background:var(--chip);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:#3fb46b;border-radius:4px;transition:width .08s linear}
 .clock{color:var(--muted);font-variant-numeric:tabular-nums}
 .spacer{flex:1}
-.ib{padding:7px 10px;border-radius:9px;display:inline-flex;align-items:center;gap:6px}
+.ib{padding:6px 8px;white-space:nowrap;border-radius:9px;display:inline-flex;align-items:center;gap:6px}
 .ib:hover{background:var(--chip)}
 .ib:disabled{opacity:.35;cursor:default}
 .seg-switch{display:inline-flex;background:var(--chip);border-radius:10px;padding:3px}
-.seg-switch button{padding:5px 12px;border-radius:8px;font-size:14px}
+.seg-switch button{padding:5px 10px;border-radius:8px;font-size:14px}
 .seg-switch button.on{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .main{padding:8px 18px;border-radius:10px;font-weight:600;background:var(--accent);color:#141414}
 .main.pause{background:var(--chip);color:var(--ink)}
@@ -43,6 +46,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .menu-list button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:8px}
 .menu-list button:hover{background:var(--chip)}
 .menu-list .danger{color:#e5484d}
+.menu-list .credit{margin:6px 12px 4px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;line-height:1.4;color:var(--muted);max-width:240px}
+.ib.spk{background:#f5c842;color:#1c1c1f;font-weight:650}
+.ib.spk:hover{background:#f8dc8c}
+.spk-list{min-width:260px;max-height:60vh;overflow:auto}
+.spk-list time{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--muted);margin-right:6px}
+.spk-list .empty{margin:6px 10px;font-size:13px;color:var(--muted);line-height:1.4}
 </style>
 <header class="bar">
   <div class="status"><span class="dot" id="dot"></span><span id="statusText">Pronto</span></div>
@@ -55,6 +64,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <button class="ib" id="smaller" title="Testo più piccolo">A−</button>
   <button class="ib" id="larger" title="Testo più grande">A+</button>
   <button class="ib" id="theme" title="Tema chiaro/scuro">☀︎</button>
+  <button class="ib spk" id="newSpeaker" title="Segna l'inizio di un nuovo relatore">＋ Relatore</button>
+  <div class="menu">
+    <button class="ib" id="spkBtn" title="Vai a un relatore">Relatori ▾</button>
+    <div class="menu-list spk-list" id="spkList"></div>
+  </div>
   <button class="ib" id="star" title="Segna la frase in corso">☆ Segna</button>
   <button class="ib" id="copy" title="Copia la trascrizione" disabled>Copia</button>
   <div class="menu">
@@ -62,6 +76,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="menu-list" id="menuList">
       <button id="finish">Termina trascrizione</button>
       <button id="newSession" class="danger">Nuova sessione…</button>
+      <p class="credit">Realizzato anche con Claude di Anthropic, PBC, tra i software e servizi LLM utilizzati.</p>
     </div>
   </div>
   <button class="main" id="mainBtn">Avvia</button>
@@ -73,9 +88,27 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .col{max-width:1100px;margin:0 auto;padding:32px 48px 60px}
 .note{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:10px 14px;margin-bottom:28px;line-height:1.45}
 .placeholder{font-size:calc(var(--fs)*.7);color:var(--muted);line-height:1.4}
-.row{margin-bottom:calc(var(--fs)*.55);cursor:default;user-select:none}
+.row{margin-bottom:8px;cursor:default;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row .time{margin-top:14px}
+/* tag "nuovo relatore": giallo pieno, testo scuro */
+.marker{display:flex;align-items:center;gap:12px;margin:26px 0 10px}
+.marker .pill{display:inline-flex;align-items:center;gap:10px;background:#f5c842;color:#1c1c1f;border-radius:999px;padding:5px 6px 5px 14px;font-size:16px;font-weight:650;flex:none}
+.marker time{font-family:ui-monospace,Menlo,monospace}
+.marker input{font:inherit;font-weight:600;color:#1c1c1f;background:rgba(255,255,255,.5);border:0;border-radius:999px;padding:4px 12px;width:220px;outline:none}
+.marker input::placeholder{color:rgba(28,28,31,.5)}
+.marker .line{flex:1;height:2px;border-radius:1px;background:#f5c842;opacity:.45}
+/* sbiadimento: solo le parole NON evidenziate si attenuano */
+.d1 .txt{color:color-mix(in srgb,var(--ink) 70%,transparent)}
+.d2 .txt{color:color-mix(in srgb,var(--ink) 50%,transparent)}
+.d3 .txt{color:color-mix(in srgb,var(--ink) 32%,transparent)}
+/* evidenziatore a 3 livelli: sempre testo scuro su fondo chiaro */
+.w{cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:4px;padding:0 .1em;margin:0 -.1em;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .15s}
+.w.h1{background:#f5c842;color:#1c1c1f}
+.w.h2{background:#f8dc8c;color:#1c1c1f}
+.w.h3{background:#fcefcf;color:#1c1c1f}
+.row.pressing .txt{transform:scale(.995);transition:transform .4s}
 .time{font:500 13px ui-monospace,Menlo,monospace;color:var(--muted);opacity:.7;padding-left:18px;margin-bottom:6px}
-.txt{font-size:var(--fs);line-height:1.3;padding-left:18px;position:relative;transition:opacity .5s ease}
+.txt{font-size:var(--fs);line-height:1.3;padding-left:18px;position:relative;color:var(--ink);transition:color .5s ease}
 .txt::before{content:"";position:absolute;left:0;top:.12em;bottom:.12em;width:5px;border-radius:3px;background:transparent;transition:background .2s}
 .row.starred .txt::before{background:var(--accent)}
 .volatile .txt{font-weight:650}
@@ -88,9 +121,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <main class="stage">
   <div class="scroll" id="scroll">
     <div class="col">
-      <p class="note" id="note"><strong>Demo:</strong> un relatore simulato parla in italiano (testo di esempio, orologio accelerato ×4 per far vedere gli orari). Le parole evidenziate sono quelle che il modello corregge mentre la frase si forma. Doppio clic su una frase per la ★; scorri verso l'alto per rileggere.</p>
+      <p class="note" id="note"><strong>Demo:</strong> un relatore simulato parla in italiano (testo di esempio, orologio accelerato ×4 per far vedere gli orari). Le parole evidenziate sono quelle che il modello corregge mentre la frase si forma. Tocca una parola per evidenziarla: 1° tocco giallo pieno, 2° più chiaro, 3° quasi bianco, 4° torna normale. Tieni premuto su un paragrafo per la ★. Scorri verso l'alto per rileggere.</p>
       <div id="diag" hidden style="font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--muted);background:var(--chip);border-radius:10px;padding:10px 14px;margin:-14px 0 28px;white-space:pre-wrap"></div>
-      <div id="list"><p class="placeholder" id="placeholder">Premi <strong>Avvia</strong>: il testo comparirà qui.</p></div>
+      <div id="list"><p class="placeholder" id="placeholder">Premi <strong>Avvia</strong>: il testo comparirà qui.</p><div class="row volatile" id="vol" hidden><div class="txt"></div></div></div>
       <div id="end" style="height:40px"></div>
     </div>
   </div>
@@ -180,7 +213,7 @@ async function micStart(){
   diag(`browser: ${browserName()} · pagina: ${location.protocol}//${location.host||'(file locale)'} · contesto sicuro: ${window.isSecureContext?'sì':'no'} · SpeechRecognition: ${SR?'presente':'assente'}`);
   if(!SR){ setStatus('error','Questo browser non ha il riconoscimento vocale (es. Firefox): usa Chrome.'); return false; }
   if(window.top!==window.self && !location.protocol.startsWith('file')){
-    diag('la pagina è dentro un riquadro (anteprima di Claude): qui il microfono è bloccato');
+    diag('la pagina è dentro un riquadro incorporato: qui il microfono può essere bloccato');
   }
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
   if(isSafari){ $('inputName').textContent='Microfono (Safari)'; diag('Safari: salto il misuratore di livello per non occupare il microfono'); }
@@ -195,7 +228,7 @@ async function micStart(){
     const label = micStream.getAudioTracks()[0]?.label; $('inputName').textContent = label || 'Microfono';
   }catch(e){
     diag('getUserMedia: '+e.name+' — '+e.message);
-    const why = e.name==='NotAllowedError' ? 'permesso negato (dal browser, dal Mac in Privacy › Microfono, o perché sei nell’anteprima di Claude)'
+    const why = e.name==='NotAllowedError' ? 'permesso negato (dal browser, dal Mac in Privacy › Microfono, o perché la pagina è aperta dentro un riquadro incorporato)'
               : e.name==='NotFoundError' ? 'nessun microfono trovato'
               : e.name==='NotReadableError' ? 'microfono occupato da un’altra app'
               : e.name;
@@ -203,14 +236,24 @@ async function micStart(){
     return false;
   }
   rec=new SR(); rec.lang='it-IT'; rec.continuous=true; rec.interimResults=true;
+  S.frozen=0; // parole della frase in corso già "congelate" in paragrafi da max 80
   rec.onresult=e=>{
     let interim='';
     for(let i=e.resultIndex;i<e.results.length;i++){
       const t=e.results[i][0].transcript.trim();
-      if(e.results[i].isFinal){ if(t) pushFinal(t.charAt(0).toUpperCase()+t.slice(1)); }
+      if(e.results[i].isFinal){
+        const rest=words(t).slice(S.frozen); S.frozen=0;
+        if(rest.length) pushFinal(rest.join(' '));
+      }
       else interim+=(interim?' ':'')+t;
     }
-    S.volatile=interim; S.volFix=new Set(); render();
+    let iw=words(interim);
+    // frase lunghissima senza pause: chiudo un paragrafo appena supera MAXW parole
+    while(iw.length-S.frozen>MAXW){
+      const part=chunk(iw.slice(S.frozen))[0];
+      pushFinal(part.join(' ')); S.frozen+=part.length;
+    }
+    S.volatile=iw.slice(S.frozen).join(' '); S.volFix=new Set(); render();
   };
   const ERR={ 'not-allowed':'Permesso microfono negato dal browser (icona a sinistra dell’indirizzo › Microfono › Consenti).',
     'service-not-allowed':'Il browser non permette il riconoscimento vocale qui. In Safari: attiva Dettatura in Impostazioni di Sistema › Tastiera. Altrimenti usa Chrome.',
@@ -218,9 +261,11 @@ async function micStart(){
     'audio-capture':'Nessun microfono disponibile, oppure è occupato da un’altra app (Zoom, Meet…).',
     'language-not-supported':'Italiano non supportato da questo browser.',
     'no-speech':null, 'aborted':null };
-  rec.onstart=()=>{ diag('riconoscimento avviato, in attesa di voce…'); };
-  rec.onaudiostart=()=>{ diag('audio ricevuto dal riconoscimento'); };
-  rec.onspeechstart=()=>{ diag('voce rilevata'); };
+  S.lastActivity=Date.now();
+  rec.addEventListener('result',()=>{ S.lastActivity=Date.now(); });
+  rec.onstart=()=>{ S.lastActivity=Date.now(); diag('riconoscimento avviato, in attesa di voce…'); };
+  rec.onaudiostart=()=>{ S.lastActivity=Date.now(); diag('audio ricevuto dal riconoscimento'); };
+  rec.onspeechstart=()=>{ S.lastActivity=Date.now(); diag('voce rilevata'); };
   rec.onerror=e=>{
     const m = e.error in ERR ? ERR[e.error] : `Errore del riconoscimento: ${e.error}`;
     diag('errore: '+e.error);
@@ -228,6 +273,7 @@ async function micStart(){
   };
   rec.onend=()=>{
     diag('riconoscimento terminato'+(S.lastErr?` (${S.lastErr})`:''));
+    if(S.volatile.trim()){ pushFinal(S.volatile.trim()); } S.frozen=0;
     if(S.status==='listening' && S.mode==='mic' && !['not-allowed','service-not-allowed','language-not-supported'].includes(S.lastErr)){
       setTimeout(()=>{ try{rec && rec.start();}catch(_){} },250);
     }
@@ -254,7 +300,7 @@ function diag(msg){
   const line=document.createElement('div');
   line.textContent=new Date().toLocaleTimeString('it-IT')+'  '+msg;
   box.appendChild(line);
-  while(box.children.length>8) box.firstChild.remove();
+  while(box.children.length>3) box.firstChild.remove();
 }
 
 /* ---------- comandi ---------- */
@@ -264,9 +310,43 @@ function simNow(){ // in demo l'orologio corre ×4, al microfono è reale
   const el = ref - S.startReal - S.pausedTotal;
   return new Date(S.startReal + el*(S.mode==='demo'?4:1));
 }
+/* paragrafi mai più lunghi di MAXW parole: taglio a fine frase, se no a una virgola, se no a MAXW.
+   Non aggiungo punteggiatura: il testo resta quello riconosciuto. */
+const MAXW=80;
+const words = t => t.split(/\s+/).filter(Boolean);
+function chunk(ws){
+  const out=[]; let i=0;
+  const findCut=(re)=>{ for(let j=i+MAXW-1;j>=i+Math.floor(MAXW*.4);j--) if(re.test(ws[j])) return j+1; return -1; };
+  while(ws.length-i>MAXW){
+    let cut=findCut(/[.!?…;:]["»”)]?$/); if(cut<0) cut=findCut(/,$/); if(cut<0) cut=i+MAXW;
+    out.push(ws.slice(i,cut)); i=cut;
+  }
+  if(i<ws.length) out.push(ws.slice(i));
+  return out;
+}
+let segSeq=0;
+/* Safari chiude una "frase" a ogni minima pausa: i frammenti ravvicinati vengono
+   accodati al paragrafo precedente, finché resta sotto MAXW parole. */
+const MERGE_GAP=6000;
 function pushFinal(text){
-  S.segments.push({id:crypto.randomUUID?crypto.randomUUID():String(Math.random()), text, date:simNow(), starred:S.starPending});
-  S.starPending=false; S.volatile=''; S.volFix=new Set(); render();
+  let ws=words(text); if(!ws.length) return;
+  const now=Date.now(), prevSeg=S.segments[S.segments.length-1];
+  const last = prevSeg && !prevSeg.type ? prevSeg : null;   // dopo un tag relatore si riparte sempre
+  const lastEndsSentence = last && last.words.length>=40 && /[.!?…]["»”)]?$/.test(last.words[last.words.length-1]);
+  if(last && now-(S.lastFinalAt||0)<MERGE_GAP && !lastEndsSentence && last.words.length+ws.length<=MAXW){
+    last.words.push(...ws);
+    if(S.starPending){ last.starred=true; rowEls[rowEls.length-1].classList.add('starred'); S.starPending=false; }
+    rowEls[rowEls.length-1].querySelector('.txt').innerHTML=wordsHTML(last);
+    ws=[];
+  } else if(S.mode==='mic' && /^\p{Ll}/u.test(ws[0])){
+    ws[0]=ws[0][0].toUpperCase()+ws[0].slice(1);
+  }
+  if(ws.length) for(const part of chunk(ws)){
+    S.segments.push({id:'s'+(++segSeq), words:part, hl:{}, date:simNow(), starred:S.starPending});
+    S.starPending=false;
+  }
+  S.lastFinalAt=now;
+  S.volatile=''; S.volFix=new Set(); render();
 }
 async function start(){
   if(S.status==='paused'){ resume(); return; }
@@ -275,6 +355,7 @@ async function start(){
   if(S.mode==='mic'){ const ok=await micStart(); if(!ok) return; }
   else { $('inputName').textContent='Simulazione'; meterTimer=setInterval(demoMeter,90); }
   if(!S.startReal) S.startReal=Date.now();
+  if(S.pausedAt){ S.pausedTotal+=Date.now()-S.pausedAt; S.pausedAt=null; } // ripartenza dopo Termina o ripristino
   // tiene acceso lo schermo (Safari iPad 16.4+, Chrome)
   try{ if('wakeLock' in navigator && !S.wake){ S.wake=await navigator.wakeLock.request('screen'); S.wake.addEventListener('release',()=>S.wake=null); } }catch(_){}
   setStatus('listening');
@@ -299,15 +380,19 @@ function finish(){ stopAll(); if(S.startReal && !S.pausedAt) S.pausedAt=Date.now
 function newSession(){
   stopAll(); Object.assign(S,{segments:[],volatile:'',starPending:false,startReal:null,pausedAt:null,pausedTotal:0,follow:true});
   demoIdx=0; setStatus('idle'); render();
+  try{ localStorage.removeItem(KEY); }catch(_){}
 }
 function setMode(m){
   if(S.mode===m) return;
-  newSession(); S.mode=m;
+  newSession(); applyMode(m);
+}
+function applyMode(m){
+  S.mode=m;
   $('modeDemo').classList.toggle('on',m==='demo'); $('modeMic').classList.toggle('on',m==='mic');
   $('inputName').textContent = m==='demo'?'Simulazione':'Microfono';
   $('note').innerHTML = m==='demo'
     ? $('note').dataset.demo
-    : '<strong>Microfono:</strong> usa il riconoscimento vocale del browser (Chrome/Edge, italiano). <em>Nell’anteprima di Claude il microfono è bloccato</em>: per provarlo apri il file .html direttamente in Chrome. L’app iPad usa invece il modello Apple sul dispositivo, più fedele.';
+    : '<strong>Microfono:</strong> riconoscimento vocale del browser (Safari su iPad, Chrome su Mac), in italiano. Tocca una parola per evidenziarla (giallo pieno → più chiaro → quasi bianco → normale); tieni premuto un paragrafo per la ★.';
 }
 
 /* ---------- interfaccia ---------- */
@@ -321,31 +406,87 @@ function setStatus(s,msg){
   b.disabled = s==='preparing';
 }
 const fmtHM = d => d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-function opacity(i){
-  const d=S.segments.length-1-i+(S.volatile?1:0);
-  return d===0?1:d===1?.7:d===2?.5:.32;
-}
 function esc(s){ return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function render(){
-  const list=$('list');
-  if(!S.segments.length && !S.volatile){ list.innerHTML='<p class="placeholder">Premi <strong>Avvia</strong>: il testo comparirà qui.</p>'; }
-  else {
-    let html='';
-    S.segments.forEach((s,i)=>{
-      const prev=S.segments[i-1];
-      const showTime=!prev || fmtHM(prev.date)!==fmtHM(s.date);
-      html+=`<div class="row${s.starred?' starred':''}" data-id="${s.id}">${showTime?`<div class="time">${fmtHM(s.date)}</div>`:''}<div class="txt" style="opacity:${opacity(i)}">${esc(s.text)}</div></div>`;
-    });
-    if(S.volatile){
-      const words=S.volatile.split(' ').map((w,i)=>S.volFix.has(i)?`<span class="fix">${esc(w)}</span>`:esc(w)).join(' ');
-      html+=`<div class="row volatile${S.starPending?' pending':''}"><div class="txt">${words}</div></div>`;
-    }
-    list.innerHTML=html;
+/* render incrementale: aggiunge solo i paragrafi nuovi (regge 4 ore di testo) */
+const rowEls=[];
+function wordsHTML(s){ return s.words.map((w,i)=>`<span class="w${s.hl[i]?' h'+s.hl[i]:''}" data-i="${i}">${esc(w)}</span>`).join(' '); }
+function buildRow(s,prev){
+  if(s.type==='spk'){ // tag giallo "nuovo relatore" con orario fisso e nome facoltativo
+    const row=document.createElement('div'); row.className='marker'; row.dataset.id=s.id; row.id='m-'+s.id;
+    row.innerHTML=`<span class="pill"><span aria-hidden="true">●</span><time>${fmtHM(s.date)}</time><input type="text" placeholder="Nome relatore" value="${esc(s.name||'')}" aria-label="Nome relatore"></span><span class="line"></span>`;
+    return row;
   }
-  $('copy').disabled=!S.segments.length;
+  const row=document.createElement('div');
+  row.className='row'+(s.starred?' starred':''); row.dataset.id=s.id;
+  if(!prev || fmtHM(prev.date)!==fmtHM(s.date)){
+    const t=document.createElement('div'); t.className='time'; t.textContent=fmtHM(s.date); row.appendChild(t);
+  }
+  const txt=document.createElement('div'); txt.className='txt'; txt.innerHTML=wordsHTML(s); row.appendChild(txt);
+  return row;
+}
+function render(){
+  const list=$('list'), vol=$('vol');
+  if(S.segments.length<rowEls.length){ rowEls.splice(0).forEach(r=>r.remove()); }
+  for(let i=rowEls.length;i<S.segments.length;i++){
+    const r=buildRow(S.segments[i],S.segments[i-1]); list.insertBefore(r,vol); rowEls.push(r);
+  }
+  const off=S.volatile?1:0, n=rowEls.length;
+  let dist=off;
+  for(let i=n-1;i>=0 && i>=n-8;i--){           // sbiadimento solo sui paragrafi, non sui tag
+    if(S.segments[i].type) continue;
+    rowEls[i].classList.remove('d0','d1','d2','d3'); rowEls[i].classList.add('d'+Math.min(3,dist)); dist++;
+  }
+  $('placeholder').hidden = !!(n||S.volatile);
+  vol.hidden=!S.volatile;
+  vol.classList.toggle('pending',S.starPending);
+  if(S.volatile){
+    vol.querySelector('.txt').innerHTML=S.volatile.split(' ').map((w,i)=>S.volFix.has(i)?`<span class="fix">${esc(w)}</span>`:esc(w)).join(' ');
+  }
+  $('copy').disabled=!n;
   $('star').textContent = (S.starPending?'★':'☆')+' Segna';
   if(S.follow) toLive();
+  save();
 }
+
+/* ---------- salvataggio automatico sull'iPad (sopravvive a ricarica o chiusura della scheda) ---------- */
+const KEY='livescribe-session-v1';
+let saveT=null;
+function save(){
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{
+    try{
+      if(!S.segments.length){ localStorage.removeItem(KEY); return; }
+      localStorage.setItem(KEY, JSON.stringify({mode:S.mode, startReal:S.startReal, pausedTotal:S.pausedTotal, seq:segSeq,
+        segments:S.segments.map(s=>({...s, date:+s.date}))}));
+    }catch(_){}
+  },800);
+}
+function restore(){
+  try{
+    const d=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(!d || !d.segments || !d.segments.length) return;
+    applyMode(d.mode||'mic');
+    S.segments=d.segments.map(s=>({...s, date:new Date(s.date)}));
+    S.startReal=d.startReal; S.pausedTotal=d.pausedTotal||0; S.pausedAt=Date.now();
+    segSeq=d.seq||S.segments.length+1;
+    render();
+    toast('Sessione ripristinata: premi Avvia per continuare');
+  }catch(_){}
+}
+
+/* ---------- nuovo relatore ---------- */
+function addSpeaker(){
+  const s={type:'spk', id:'k'+(++segSeq), date:simNow(), name:''};
+  S.segments.push(s); S.lastFinalAt=0; // la frase in corso finirà dopo il tag
+  render(); toast('Nuovo relatore '+fmtHM(s.date));
+}
+function speakerMenu(){
+  const list=$('spkList'); const spk=S.segments.filter(s=>s.type==='spk');
+  list.innerHTML = spk.length
+    ? spk.map(s=>`<button data-go="${s.id}"><time>${fmtHM(s.date)}</time> ${esc(s.name||'Relatore')}</button>`).join('')
+    : '<p class="empty">Nessun relatore segnato. Usa “+ Relatore” quando cambia chi parla.</p>';
+}
+function segOf(row){ const i=rowEls.indexOf(row); return i<0?null:S.segments[i]; }
 let programmatic=false;
 function toLive(){ const sc=$('scroll'); programmatic=true; sc.scrollTop=sc.scrollHeight; requestAnimationFrame(()=>programmatic=false); }
 $('scroll').addEventListener('scroll',()=>{
@@ -354,15 +495,50 @@ $('scroll').addEventListener('scroll',()=>{
   S.follow=atBottom; $('liveBtn').classList.toggle('show',!atBottom);
 });
 $('liveBtn').onclick=()=>{ S.follow=true; $('liveBtn').classList.remove('show'); const sc=$('scroll'); sc.scrollTo({top:sc.scrollHeight,behavior:'smooth'}); };
-$('list').addEventListener('dblclick',e=>{
+/* tocco su una parola: giallo pieno → più chiaro → quasi bianco → normale
+   pressione lunga su un paragrafo: ★ */
+let lp=null, lpFired=false;
+$('list').addEventListener('pointerdown',e=>{
   const row=e.target.closest('.row[data-id]'); if(!row) return;
-  const s=S.segments.find(x=>x.id===row.dataset.id); if(s){ s.starred=!s.starred; render(); }
+  lpFired=false; row.classList.add('pressing');
+  lp={row,x:e.clientX,y:e.clientY,t:setTimeout(()=>{
+    const s=segOf(row); if(s && !s.type){ save(); s.starred=!s.starred; row.classList.toggle('starred',s.starred); lpFired=true; if(navigator.vibrate) navigator.vibrate(15); }
+    row.classList.remove('pressing');
+  },550)};
 });
+const cancelLp=()=>{ if(lp){ clearTimeout(lp.t); lp.row.classList.remove('pressing'); lp=null; } };
+$('list').addEventListener('pointermove',e=>{ if(lp && Math.hypot(e.clientX-lp.x,e.clientY-lp.y)>10) cancelLp(); });
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('list').addEventListener(ev,cancelLp));
+$('list').addEventListener('contextmenu',e=>{ if(e.target.closest('.row[data-id]')) e.preventDefault(); });
+$('list').addEventListener('click',e=>{
+  if(lpFired){ lpFired=false; return; }
+  const w=e.target.closest('.w'); if(!w) return;
+  const s=segOf(w.closest('.row')); if(!s || s.type) return;
+  const i=+w.dataset.i; const lvl=((s.hl[i]||0)+1)%4;
+  if(lvl) s.hl[i]=lvl; else delete s.hl[i];
+  w.className='w'+(lvl?' h'+lvl:'');
+  save();
+});
+$('list').addEventListener('input',e=>{
+  const m=e.target.closest('.marker'); if(!m) return;
+  const s=segOf(m); if(s){ s.name=e.target.value; save(); }
+});
+$('list').addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('.marker input')) e.target.blur(); });
 $('star').onclick=()=>{
   if(S.volatile) S.starPending=!S.starPending;
-  else if(S.segments.length) S.segments[S.segments.length-1].starred^=true;
+  else for(let i=S.segments.length-1;i>=0;i--){ const s=S.segments[i]; if(s.type) continue; s.starred=!s.starred; rowEls[i].classList.toggle('starred',s.starred); break; }
   render();
 };
+$('newSpeaker').onclick=addSpeaker;
+$('spkBtn').onclick=e=>{ e.stopPropagation(); speakerMenu(); $('spkList').classList.toggle('open'); };
+$('spkList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-go]'); if(!b) return;
+  const el=document.getElementById('m-'+b.dataset.go); if(!el) return;
+  S.follow=false; $('liveBtn').classList.add('show');
+  programmatic=true; el.scrollIntoView({block:'start'}); requestAnimationFrame(()=>programmatic=false);
+  $('spkList').classList.remove('open');
+});
+document.addEventListener('click',()=>$('spkList').classList.remove('open'));
 $('mainBtn').onclick=()=> S.status==='listening'?pause():start();
 $('smaller').onclick=()=>{ S.fs=Math.max(18,S.fs-4); document.documentElement.style.setProperty('--fs',S.fs+'px'); };
 $('larger').onclick=()=>{ S.fs=Math.min(80,S.fs+4); document.documentElement.style.setProperty('--fs',S.fs+'px'); };
@@ -375,7 +551,9 @@ $('newSession').onclick=()=>$('overlay').classList.add('open');
 $('cancelNew').onclick=()=>$('overlay').classList.remove('open');
 $('confirmNew').onclick=()=>{ $('overlay').classList.remove('open'); newSession(); };
 $('copy').onclick=async()=>{
-  const t='Trascrizione live\n\n'+S.segments.map(s=>`[${s.date.toLocaleTimeString('it-IT')}] ${s.starred?'★ ':''}${s.text}`).join('\n');
+  const t='Trascrizione live\n\n'+S.segments.map(s=> s.type==='spk'
+    ? `\n——— ${fmtHM(s.date)} · ${s.name||'Nuovo relatore'} ———`
+    : `[${s.date.toLocaleTimeString('it-IT')}] ${s.starred?'★ ':''}${s.words.join(' ')}`).join('\n');
   try{ await navigator.clipboard.writeText(t); toast('Trascrizione copiata'); }catch(_){ toast('Copia non consentita qui'); }
 };
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1800); }
@@ -385,6 +563,20 @@ setInterval(()=>{
   $('clock').textContent=[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map((v,i)=>i?String(v).padStart(2,'0'):v).join(':');
 },250);
 $('note').dataset.demo=$('note').innerHTML;
+restore();
+/* sentinella: se il riconoscimento non restituisce nulla per 10 s (Safari a volte si "congela"
+   senza segnalarlo), lo riavvio. Nelle pause vere il riavvio è innocuo. */
+const STALL_MS=10000;
+setInterval(()=>{
+  if(S.mode!=='mic' || S.status!=='listening' || !rec) return;
+  if(Date.now()-(S.lastActivity||0) < STALL_MS) return;
+  S.lastActivity=Date.now();
+  diag('nessun testo da 10 s: riavvio il riconoscimento');
+  if(S.volatile.trim()) pushFinal(S.volatile.trim());
+  S.frozen=0;
+  try{ rec.abort(); }catch(_){}
+  setTimeout(()=>{ try{ rec && rec.start(); }catch(_){} },400);
+},2000);
 document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='visible' && S.status==='listening' && !S.wake){
     try{ S.wake=await navigator.wakeLock.request('screen'); }catch(_){}
