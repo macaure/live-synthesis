@@ -35,9 +35,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .ib{padding:6px 8px;white-space:nowrap;border-radius:9px;display:inline-flex;align-items:center;gap:6px}
 .ib:hover{background:var(--chip)}
 .ib:disabled{opacity:.35;cursor:default}
-.ib.on{background:var(--ink);color:var(--bg)}
-body.editing .w{outline:1px dashed color-mix(in srgb,var(--ink) 35%,transparent);outline-offset:1px}
-.w-edit{font:inherit;color:#1c1c1f;background:#fff;border:2px solid #f5c842;border-radius:6px;padding:0 .2em;margin:0;outline:none;min-width:2ch}
 .seg-switch{display:inline-flex;background:var(--chip);border-radius:10px;padding:3px}
 .seg-switch button{padding:5px 10px;border-radius:8px;font-size:14px}
 .seg-switch button.on{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
@@ -69,7 +66,6 @@ body.editing .w{outline:1px dashed color-mix(in srgb,var(--ink) 35%,transparent)
   <button class="ib" id="lhLess" title="Interlinea più stretta">↕−</button>
   <button class="ib" id="lhMore" title="Interlinea più larga">↕+</button>
   <button class="ib" id="theme" title="Tema chiaro/scuro">☀︎</button>
-  <button class="ib" id="editBtn" title="Correggi il testo di una parola">✎ Modifica</button>
   <button class="ib spk" id="newSpeaker" title="Segna l'inizio di un nuovo relatore">＋ Relatore</button>
   <div class="menu">
     <button class="ib" id="spkBtn" title="Vai a un relatore">Relatori ▾</button>
@@ -93,7 +89,7 @@ body.editing .w{outline:1px dashed color-mix(in srgb,var(--ink) 35%,transparent)
 .col{max-width:1100px;margin:0 auto;padding:32px 48px 60px}
 .note{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:10px 14px;margin-bottom:28px;line-height:1.45}
 .placeholder{font-size:calc(var(--fs)*.7);color:var(--muted);line-height:1.4}
-.row{margin-bottom:8px;cursor:default;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row{touch-action:manipulation;margin-bottom:8px;cursor:default;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .row .time{margin-top:14px}
 /* tag "nuovo relatore": giallo pieno, testo scuro */
 .marker{display:flex;align-items:center;gap:12px;margin:26px 0 10px}
@@ -107,7 +103,7 @@ body.editing .w{outline:1px dashed color-mix(in srgb,var(--ink) 35%,transparent)
 .d2 .txt{color:color-mix(in srgb,var(--ink) 50%,transparent)}
 .d3 .txt{color:color-mix(in srgb,var(--ink) 32%,transparent)}
 /* evidenziatore a 3 livelli: sempre testo scuro su fondo chiaro */
-.w{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:4px;padding:.12em .14em;margin:-.12em -.14em;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .15s}
+.w{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:4px;padding:.12em .14em;margin:-.12em -.14em;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:none}
 .w.h1{background:#f5c842;color:#1c1c1f}
 .w.h2{background:#f8dc8c;color:#1c1c1f}
 .w.h3{background:#fcefcf;color:#1c1c1f}
@@ -117,9 +113,11 @@ body.editing .w{outline:1px dashed color-mix(in srgb,var(--ink) 35%,transparent)
 .txt::before{content:"";position:absolute;left:0;top:.12em;bottom:.12em;width:5px;border-radius:3px;background:transparent;transition:background .2s}
 .row.starred .txt::before{background:var(--accent)}
 .volatile .txt{font-weight:650}
+.volatile .w.h1,.volatile .w.h2,.volatile .w.h3{color:#1c1c1f}
 .volatile .txt::before{background:color-mix(in srgb,var(--accent) 40%,transparent)}
 .volatile.pending .txt::before{background:var(--accent)}
 .fix{background:color-mix(in srgb,var(--accent) 22%,transparent);border-radius:4px}
+.w.fix.h1{background:#f5c842}.w.fix.h2{background:#f8dc8c}.w.fix.h3{background:#fcefcf}
 .live-btn{position:absolute;right:28px;bottom:28px;background:var(--accent);color:#141414;font-weight:650;font-size:18px;padding:12px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);transform:scale(.8);opacity:0;pointer-events:none;transition:.2s}
 .live-btn.show{transform:none;opacity:1;pointer-events:auto}
 </style>
@@ -202,7 +200,7 @@ function demoTick(){
   } else {
     demoTimer=setTimeout(()=>{
       if(S.status!=='listening') return;
-      pushFinal(demoTok.map(t=>t.w).join(' '));
+      pushFinal(demoTok.map(t=>t.w).join(' '), takeVolHl());
       demoTok=null; demoIdx++;
       demoTimer=setTimeout(demoTick, 500+Math.random()*700);
     }, 450);
@@ -248,7 +246,7 @@ async function micStart(){
       const t=e.results[i][0].transcript.trim();
       if(e.results[i].isFinal){
         const rest=words(t).slice(S.frozen); S.frozen=0;
-        if(rest.length) pushFinal(rest.join(' '));
+        const hl0=takeVolHl(); if(rest.length) pushFinal(rest.join(' '), hl0);
       }
       else interim+=(interim?' ':'')+t;
     }
@@ -256,7 +254,7 @@ async function micStart(){
     // frase lunghissima senza pause: chiudo un paragrafo appena supera MAXW parole
     while(iw.length-S.frozen>MAXW){
       const part=chunk(iw.slice(S.frozen))[0];
-      pushFinal(part.join(' ')); S.frozen+=part.length;
+      pushFinal(part.join(' '), takeVolHl(part.length)); S.frozen+=part.length;
     }
     S.volatile=iw.slice(S.frozen).join(' '); S.volFix=new Set(); render();
   };
@@ -278,7 +276,7 @@ async function micStart(){
   };
   rec.onend=()=>{
     diag('riconoscimento terminato'+(S.lastErr?` (${S.lastErr})`:''));
-    if(S.volatile.trim()){ pushFinal(S.volatile.trim()); } S.frozen=0;
+    if(S.volatile.trim()){ pushFinal(S.volatile.trim(), takeVolHl()); } S.volHl={}; S.frozen=0;
     if(S.status==='listening' && S.mode==='mic' && !['not-allowed','service-not-allowed','language-not-supported'].includes(S.lastErr)){
       setTimeout(()=>{ try{rec && rec.start();}catch(_){} },250);
     }
@@ -318,6 +316,8 @@ function simNow(){ // in demo l'orologio corre ×4, al microfono è reale
 /* paragrafi mai più lunghi di MAXW parole: taglio a fine frase, se no a una virgola, se no a MAXW.
    Non aggiungo punteggiatura: il testo resta quello riconosciuto. */
 const MAXW=80;
+S.volHl={};
+function takeVolHl(n=Infinity){ const out={},rest={}; for(const k in S.volHl){ const v=S.volHl[k]; if(+k<n) out[k]=v; else rest[+k-n]=v; } S.volHl=rest; return out; }
 const words = t => t.split(/\s+/).filter(Boolean);
 function chunk(ws){
   const out=[]; let i=0;
@@ -333,12 +333,13 @@ let segSeq=0;
 /* Safari chiude una "frase" a ogni minima pausa: i frammenti ravvicinati vengono
    accodati al paragrafo precedente, finché resta sotto MAXW parole. */
 const MERGE_GAP=6000;
-function pushFinal(text){
+function pushFinal(text,hl0={}){
   let ws=words(text); if(!ws.length) return;
   const now=Date.now(), prevSeg=S.segments[S.segments.length-1];
   const last = prevSeg && !prevSeg.type ? prevSeg : null;   // dopo un tag relatore si riparte sempre
   const lastEndsSentence = last && last.words.length>=40 && /[.!?…]["»”)]?$/.test(last.words[last.words.length-1]);
   if(last && now-(S.lastFinalAt||0)<MERGE_GAP && !lastEndsSentence && last.words.length+ws.length<=MAXW){
+    const off=last.words.length; for(const k in hl0) last.hl[off+ +k]=hl0[k];
     last.words.push(...ws);
     if(S.starPending){ last.starred=true; rowEls[rowEls.length-1].classList.add('starred'); S.starPending=false; }
     rowEls[rowEls.length-1].querySelector('.txt').innerHTML=wordsHTML(last);
@@ -346,8 +347,10 @@ function pushFinal(text){
   } else if(S.mode==='mic' && /^\p{Ll}/u.test(ws[0])){
     ws[0]=ws[0][0].toUpperCase()+ws[0].slice(1);
   }
+  let base=0;
   if(ws.length) for(const part of chunk(ws)){
-    S.segments.push({id:'s'+(++segSeq), words:part, hl:{}, date:simNow(), starred:S.starPending});
+    const hl={}; for(const k in hl0){ const j=+k-base; if(j>=0&&j<part.length) hl[j]=hl0[k]; } base+=part.length;
+    S.segments.push({id:'s'+(++segSeq), words:part, hl, date:simNow(), starred:S.starPending});
     S.starPending=false;
   }
   S.lastFinalAt=now;
@@ -378,12 +381,12 @@ function resume(){
 }
 function stopAll(){
   clearTimeout(demoTimer); clearInterval(meterTimer); micStop();
-  if(S.volatile.trim()) pushFinal(S.volatile.trim());
+  if(S.volatile.trim()) pushFinal(S.volatile.trim(), takeVolHl());
   demoTok=null; $('meter').style.width='0';
 }
 function finish(){ stopAll(); if(S.startReal && !S.pausedAt) S.pausedAt=Date.now(); setStatus('idle'); }
 function newSession(){
-  stopAll(); Object.assign(S,{segments:[],volatile:'',starPending:false,startReal:null,pausedAt:null,pausedTotal:0,follow:true});
+  stopAll(); S.volHl={}; Object.assign(S,{segments:[],volatile:'',starPending:false,startReal:null,pausedAt:null,pausedTotal:0,follow:true});
   demoIdx=0; setStatus('idle'); render();
   try{ localStorage.removeItem(KEY); }catch(_){}
 }
@@ -445,7 +448,7 @@ function render(){
   vol.hidden=!S.volatile;
   vol.classList.toggle('pending',S.starPending);
   if(S.volatile){
-    vol.querySelector('.txt').innerHTML=S.volatile.split(' ').map((w,i)=>S.volFix.has(i)?`<span class="fix">${esc(w)}</span>`:esc(w)).join(' ');
+    vol.querySelector('.txt').innerHTML=S.volatile.split(' ').map((w,i)=>`<span class="w${S.volHl[i]?' h'+S.volHl[i]:''}${S.volFix.has(i)?' fix':''}" data-i="${i}" data-v="1">${esc(w)}</span>`).join(' ');
   }
   $('copy').disabled=!n;
   if(S.follow) toLive();
@@ -492,7 +495,7 @@ function speakerMenu(){
 }
 function segOf(row){ const i=rowEls.indexOf(row); return i<0?null:S.segments[i]; }
 let programmatic=false;
-function toLive(){ const sc=$('scroll'); programmatic=true; sc.scrollTop=sc.scrollHeight; requestAnimationFrame(()=>programmatic=false); }
+function toLive(){ if(Date.now()<(S.freezeUntil||0)) return; const sc=$('scroll'); programmatic=true; sc.scrollTop=sc.scrollHeight; requestAnimationFrame(()=>programmatic=false); }
 $('scroll').addEventListener('scroll',()=>{
   if(programmatic) return;
   const sc=$('scroll'); const atBottom=sc.scrollTop+sc.clientHeight>=sc.scrollHeight-60;
@@ -500,33 +503,28 @@ $('scroll').addEventListener('scroll',()=>{
 });
 $('liveBtn').onclick=()=>{ S.follow=true; $('liveBtn').classList.remove('show'); const sc=$('scroll'); sc.scrollTo({top:sc.scrollHeight,behavior:'smooth'}); };
 /* tocco su una parola: giallo pieno → più chiaro → quasi bianco → normale */
-function editWord(w,s,i){
-  const inp=document.createElement('input'); inp.type='text'; inp.className='w-edit'; inp.value=s.words[i];
-  inp.style.width=Math.max(3,inp.value.length+1)+'ch'; inp.setAttribute('autocapitalize','off'); inp.setAttribute('autocorrect','off');
-  w.replaceWith(inp); inp.focus(); inp.select();
-  let done=false;
-  const fin=ok=>{ if(done) return; done=true;
-    if(ok){ const parts=inp.value.trim().split(/\s+/).filter(Boolean);
-      if(parts.length){ s.words.splice(i,1,...parts); if(parts.length>1){ const hl={}; Object.keys(s.hl).forEach(k=>{ k=+k; hl[k<=i?k:k+parts.length-1]=s.hl[k]; }); s.hl=hl; } }
-      else { s.words.splice(i,1); const hl={}; Object.keys(s.hl).forEach(k=>{ k=+k; if(k<i) hl[k]=s.hl[k]; else if(k>i) hl[k-1]=s.hl[k]; }); s.hl=hl; }
-    }
-    const row=inp.closest('.row'); if(row){ row.querySelector('.txt').innerHTML=wordsHTML(s); }
-    save();
-  };
-  inp.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); fin(true); } if(ev.key==='Escape') fin(false); });
-  inp.addEventListener('blur',()=>fin(true));
-}
-$('editBtn').onclick=()=>{ S.edit=!S.edit; $('editBtn').classList.toggle('on',S.edit); document.body.classList.toggle('editing',S.edit); toast(S.edit?'Modifica: tocca una parola per correggerla':'Modifica spenta: ora il tocco evidenzia'); };
-$('list').addEventListener('click',e=>{
-  const w=e.target.closest('.w'); if(!w) return;
-  const s=segOf(w.closest('.row')); if(!s || s.type) return;
+/* evidenziatore istantaneo: reagisce al rilascio del dito (niente attesa del "click"),
+   ignora gli scorrimenti, e ferma l'auto-scroll mentre tocchi così la parola non si sposta */
+let tap=null;
+const holdScroll=ms=>{ S.freezeUntil=Date.now()+ms; clearTimeout(S.freezeT); S.freezeT=setTimeout(()=>{ if(S.follow) toLive(); },ms+50); };
+$('list').addEventListener('pointerdown',e=>{
+  holdScroll(3500);
+  const w=e.target.closest('.w'); tap = w ? {w,x:e.clientX,y:e.clientY,t:Date.now()} : null;
+});
+$('list').addEventListener('pointermove',e=>{ if(tap && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>9) tap=null; });
+$('list').addEventListener('pointercancel',()=>{ tap=null; });
+$('list').addEventListener('pointerup',e=>{
+  if(!tap) return; const {w,t}=tap; tap=null;
+  if(Date.now()-t>600) return;
   const i=+w.dataset.i;
-  if(S.edit){ editWord(w,s,i); return; }
+  if(w.dataset.v){ const lvl=((S.volHl[i]||0)+1)%4; if(lvl) S.volHl[i]=lvl; else delete S.volHl[i]; render(); holdScroll(3500); return; }
+  const s=segOf(w.closest('.row')); if(!s || s.type) return;
   const lvl=((s.hl[i]||0)+1)%4;
   if(lvl) s.hl[i]=lvl; else delete s.hl[i];
   w.className='w'+(lvl?' h'+lvl:'');
-  save();
+  save(); holdScroll(3500);
 });
+$('list').addEventListener('click',e=>{ if(e.target.closest('.w')) e.preventDefault(); });
 $('list').addEventListener('input',e=>{
   const m=e.target.closest('.marker'); if(!m) return;
   const s=segOf(m); if(s){ s.name=e.target.value; save(); }
@@ -581,7 +579,7 @@ setInterval(()=>{
   if(Date.now()-(S.lastActivity||0) < STALL_MS) return;
   S.lastActivity=Date.now();
   diag('nessun testo da 10 s: riavvio il riconoscimento');
-  if(S.volatile.trim()) pushFinal(S.volatile.trim());
+  if(S.volatile.trim()) pushFinal(S.volatile.trim(), takeVolHl());
   S.frozen=0;
   try{ rec.abort(); }catch(_){}
   setTimeout(()=>{ try{ rec && rec.start(); }catch(_){} },400);
